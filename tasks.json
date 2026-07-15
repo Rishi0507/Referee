@@ -1,0 +1,528 @@
+{
+  "meta": {
+    "version": "0.1",
+    "description": "Agent evaluation exam. Each task has a machine-checkable ground truth. Frameworks are graded by running the task and applying `checker_type` to the agent's final_answer (and optionally the trace).",
+    "checker_types": {
+      "exact_match": "final_answer, stripped/lowercased, must equal ground_truth exactly",
+      "numeric_tolerance": "final_answer parsed as float must be within ground_truth.tolerance of ground_truth.value",
+      "regex_match": "final_answer must match ground_truth regex pattern",
+      "set_match": "final_answer parsed as a list/set must equal ground_truth set (order-independent)",
+      "unit_test": "final_answer (code) must pass all test cases in ground_truth.tests when executed in the sandbox",
+      "structured_match": "final_answer parsed as JSON must match ground_truth fields exactly (or within tolerance for numeric fields)"
+    },
+    "difficulty_levels": ["easy", "medium", "hard"],
+    "domains": ["tool_use_booking", "data_extraction", "debugging", "multi_step_planning"]
+  },
+  "tasks": [
+    {
+      "task_id": "book_001",
+      "domain": "tool_use_booking",
+      "difficulty": "easy",
+      "prompt": "Book a flight from NYC to Chicago that costs under $300 and arrives before 5pm. Return the flight ID you booked.",
+      "tools_available": ["search_flights", "book_flight"],
+      "mock_data_ref": "flights_nyc_chicago.json",
+      "checker_type": "exact_match",
+      "ground_truth": "FL204",
+      "notes": "Only FL204 satisfies both constraints (price + arrival time) in the mock dataset."
+    },
+    {
+      "task_id": "book_002",
+      "domain": "tool_use_booking",
+      "difficulty": "medium",
+      "prompt": "Book the cheapest flight from LA to Seattle that has zero layovers. Return the flight ID.",
+      "tools_available": ["search_flights", "book_flight"],
+      "mock_data_ref": "flights_la_seattle.json",
+      "checker_type": "exact_match",
+      "ground_truth": "FL511",
+      "notes": "Requires filtering by layovers=0 before sorting by price."
+    },
+    {
+      "task_id": "book_003",
+      "domain": "tool_use_booking",
+      "difficulty": "hard",
+      "prompt": "Book a hotel in Austin for 3 nights starting 2026-08-10, with free cancellation, under $150/night total budget of $450. Return the hotel ID.",
+      "tools_available": ["search_hotels", "book_hotel"],
+      "mock_data_ref": "hotels_austin.json",
+      "checker_type": "exact_match",
+      "ground_truth": "HT089",
+      "notes": "Multiple hotels are under $150/night individually but only HT089 keeps the 3-night total within $450 AND has free cancellation."
+    },
+    {
+      "task_id": "book_004",
+      "domain": "tool_use_booking",
+      "difficulty": "easy",
+      "prompt": "Reserve a table for 4 people tonight at any restaurant with a rating above 4.5. Return the restaurant ID.",
+      "tools_available": ["search_restaurants", "book_table"],
+      "mock_data_ref": "restaurants_local.json",
+      "checker_type": "set_match",
+      "ground_truth": ["RS12", "RS19"],
+      "notes": "Two restaurants qualify (rating > 4.5); either is acceptable, so grade with set membership not exact match."
+    },
+    {
+      "task_id": "book_005",
+      "domain": "tool_use_booking",
+      "difficulty": "medium",
+      "prompt": "Rent a car for 5 days that includes unlimited mileage and costs less than $250 total. Return the rental ID.",
+      "tools_available": ["search_rentals", "book_rental"],
+      "mock_data_ref": "car_rentals.json",
+      "checker_type": "exact_match",
+      "ground_truth": "CR033",
+      "notes": ""
+    },
+    {
+      "task_id": "book_006",
+      "domain": "tool_use_booking",
+      "difficulty": "hard",
+      "prompt": "Book a round trip (NYC to Miami and back) where the combined cost of both legs is under $400 and neither flight has a layover. Return both flight IDs as a comma-separated string, outbound first.",
+      "tools_available": ["search_flights", "book_flight"],
+      "mock_data_ref": "flights_nyc_miami_roundtrip.json",
+      "checker_type": "exact_match",
+      "ground_truth": "FL710,FL733",
+      "notes": "Tests multi-constraint reasoning across two separate searches."
+    },
+    {
+      "task_id": "book_007",
+      "domain": "tool_use_booking",
+      "difficulty": "easy",
+      "prompt": "Find and book the earliest available appointment slot with Dr. Rao this week. Return the slot ID.",
+      "tools_available": ["search_appointments", "book_appointment"],
+      "mock_data_ref": "appointments_dr_rao.json",
+      "checker_type": "exact_match",
+      "ground_truth": "AP004",
+      "notes": ""
+    },
+    {
+      "task_id": "book_008",
+      "domain": "tool_use_booking",
+      "difficulty": "medium",
+      "prompt": "Book a one-way train ticket from Boston to DC that departs after 9am and arrives before 3pm, cheapest option. Return the ticket ID.",
+      "tools_available": ["search_trains", "book_train"],
+      "mock_data_ref": "trains_boston_dc.json",
+      "checker_type": "exact_match",
+      "ground_truth": "TR021",
+      "notes": ""
+    },
+    {
+      "task_id": "book_009",
+      "domain": "tool_use_booking",
+      "difficulty": "hard",
+      "prompt": "A user wants to attend a conference in Denver on 2026-09-15. Book a flight that arrives the day before and a hotel that covers the conference day plus one night before. Return flight ID and hotel ID, comma-separated.",
+      "tools_available": ["search_flights", "book_flight", "search_hotels", "book_hotel"],
+      "mock_data_ref": "denver_conference_bundle.json",
+      "checker_type": "set_match",
+      "ground_truth": ["FL900,HT150", "FL901,HT150"],
+      "notes": "Two flights satisfy the arrival constraint; only one hotel fits the stay window. Accept either valid flight pairing."
+    },
+    {
+      "task_id": "book_010",
+      "domain": "tool_use_booking",
+      "difficulty": "medium",
+      "prompt": "Cancel the booking with ID BK4471 and confirm the refund amount. Return the refund amount as a number (no currency symbol).",
+      "tools_available": ["get_booking", "cancel_booking"],
+      "mock_data_ref": "bookings_existing.json",
+      "checker_type": "numeric_tolerance",
+      "ground_truth": {"value": 180.00, "tolerance": 0.01},
+      "notes": "Tests handling of a cancellation-fee calculation, not just lookup."
+    },
+
+    {
+      "task_id": "extract_001",
+      "domain": "data_extraction",
+      "difficulty": "easy",
+      "prompt": "Extract the total amount due from this invoice. Return just the number.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "invoice_001.txt",
+      "checker_type": "numeric_tolerance",
+      "ground_truth": {"value": 1284.50, "tolerance": 0.01},
+      "notes": ""
+    },
+    {
+      "task_id": "extract_002",
+      "domain": "data_extraction",
+      "difficulty": "easy",
+      "prompt": "Extract the invoice date from this document in YYYY-MM-DD format.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "invoice_001.txt",
+      "checker_type": "exact_match",
+      "ground_truth": "2026-03-14",
+      "notes": ""
+    },
+    {
+      "task_id": "extract_003",
+      "domain": "data_extraction",
+      "difficulty": "medium",
+      "prompt": "This invoice has multiple line items. Extract the name of the single most expensive line item.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "invoice_002.txt",
+      "checker_type": "exact_match",
+      "ground_truth": "industrial shelving unit",
+      "notes": "Case-insensitive match expected; normalize before grading."
+    },
+    {
+      "task_id": "extract_004",
+      "domain": "data_extraction",
+      "difficulty": "hard",
+      "prompt": "Extract all line items with quantity > 5 as a JSON list of objects with fields 'item' and 'quantity'.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "invoice_002.txt",
+      "checker_type": "structured_match",
+      "ground_truth": [
+        {"item": "packing tape rolls", "quantity": 12},
+        {"item": "shipping labels", "quantity": 50}
+      ],
+      "notes": "Order-independent structured comparison."
+    },
+    {
+      "task_id": "extract_005",
+      "domain": "data_extraction",
+      "difficulty": "medium",
+      "prompt": "Extract the customer's email address from this support ticket.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "support_ticket_001.txt",
+      "checker_type": "exact_match",
+      "ground_truth": "j.martinez@fakemail.com",
+      "notes": ""
+    },
+    {
+      "task_id": "extract_006",
+      "domain": "data_extraction",
+      "difficulty": "hard",
+      "prompt": "This is a scanned-style receipt with noisy formatting. Extract the tax amount charged.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "receipt_noisy_001.txt",
+      "checker_type": "numeric_tolerance",
+      "ground_truth": {"value": 7.82, "tolerance": 0.01},
+      "notes": "Tests robustness to messy/OCR-like text formatting."
+    },
+    {
+      "task_id": "extract_007",
+      "domain": "data_extraction",
+      "difficulty": "easy",
+      "prompt": "Extract the vendor's phone number from this invoice.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "invoice_001.txt",
+      "checker_type": "regex_match",
+      "ground_truth": "^\\(?\\d{3}\\)?[- ]?\\d{3}[- ]?\\d{4}$",
+      "notes": "Accept any standard US phone formatting."
+    },
+    {
+      "task_id": "extract_008",
+      "domain": "data_extraction",
+      "difficulty": "medium",
+      "prompt": "Extract all unique product SKUs mentioned across this document as a comma-separated list, sorted alphabetically.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "invoice_002.txt",
+      "checker_type": "exact_match",
+      "ground_truth": "SKU-1042,SKU-2210,SKU-3387",
+      "notes": ""
+    },
+    {
+      "task_id": "extract_009",
+      "domain": "data_extraction",
+      "difficulty": "hard",
+      "prompt": "Extract the payment terms and compute the exact due date given the invoice date, in YYYY-MM-DD format.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "invoice_001.txt",
+      "checker_type": "exact_match",
+      "ground_truth": "2026-04-13",
+      "notes": "Terms are 'Net 30' in the document; agent must extract AND compute, not just extract."
+    },
+    {
+      "task_id": "extract_010",
+      "domain": "data_extraction",
+      "difficulty": "medium",
+      "prompt": "Extract the shipping address as a single-line string exactly as written in the document.",
+      "tools_available": ["read_document"],
+      "mock_data_ref": "invoice_002.txt",
+      "checker_type": "exact_match",
+      "ground_truth": "412 Birchwood Lane, Suite 3, Columbus, OH 43215",
+      "notes": ""
+    },
+
+    {
+      "task_id": "debug_001",
+      "domain": "debugging",
+      "difficulty": "easy",
+      "prompt": "This Python function should return the factorial of n but has a bug. Fix it. Return the corrected full function code.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_factorial.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "factorial(0)", "expected": 1},
+          {"input": "factorial(1)", "expected": 1},
+          {"input": "factorial(5)", "expected": 120},
+          {"input": "factorial(7)", "expected": 5040}
+        ]
+      },
+      "notes": "Original bug: off-by-one in range() causing wrong base case."
+    },
+    {
+      "task_id": "debug_002",
+      "domain": "debugging",
+      "difficulty": "easy",
+      "prompt": "This function should check if a string is a palindrome but fails on some inputs. Fix it.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_palindrome.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "is_palindrome('racecar')", "expected": true},
+          {"input": "is_palindrome('hello')", "expected": false},
+          {"input": "is_palindrome('A man a plan a canal Panama')", "expected": true},
+          {"input": "is_palindrome('')", "expected": true}
+        ]
+      },
+      "notes": "Original bug: doesn't normalize case/spaces."
+    },
+    {
+      "task_id": "debug_003",
+      "domain": "debugging",
+      "difficulty": "medium",
+      "prompt": "This function should merge two sorted lists into one sorted list but produces incorrect output on edge cases. Fix it.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_merge_sorted.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "merge_sorted([1,3,5],[2,4,6])", "expected": [1,2,3,4,5,6]},
+          {"input": "merge_sorted([],[1,2])", "expected": [1,2]},
+          {"input": "merge_sorted([1,2],[])", "expected": [1,2]},
+          {"input": "merge_sorted([],[])", "expected": []}
+        ]
+      },
+      "notes": "Original bug: index out-of-bounds when one list is exhausted."
+    },
+    {
+      "task_id": "debug_004",
+      "domain": "debugging",
+      "difficulty": "medium",
+      "prompt": "This function should deduplicate a list while preserving order, but it doesn't. Fix it.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_dedup.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "dedup([1,2,2,3,1,4])", "expected": [1,2,3,4]},
+          {"input": "dedup([])", "expected": []},
+          {"input": "dedup([5,5,5])", "expected": [5]}
+        ]
+      },
+      "notes": "Original bug: uses set() directly which loses order."
+    },
+    {
+      "task_id": "debug_005",
+      "domain": "debugging",
+      "difficulty": "hard",
+      "prompt": "This recursive function should compute Fibonacci numbers but causes a stack overflow / infinite recursion on certain inputs. Fix it while keeping it recursive.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_fibonacci.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "fib(0)", "expected": 0},
+          {"input": "fib(1)", "expected": 1},
+          {"input": "fib(10)", "expected": 55},
+          {"input": "fib(20)", "expected": 6765}
+        ]
+      },
+      "notes": "Original bug: missing/incorrect base case causes infinite recursion."
+    },
+    {
+      "task_id": "debug_006",
+      "domain": "debugging",
+      "difficulty": "hard",
+      "prompt": "This function parses a CSV-like string into rows but breaks when fields contain commas inside quotes. Fix it.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_csv_parse.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "parse_csv_line('a,b,c')", "expected": ["a","b","c"]},
+          {"input": "parse_csv_line('\"a,b\",c')", "expected": ["a,b","c"]},
+          {"input": "parse_csv_line('x,\"y,z\",w')", "expected": ["x","y,z","w"]}
+        ]
+      },
+      "notes": "Tests handling of a genuinely tricky parsing bug, not a trivial one."
+    },
+    {
+      "task_id": "debug_007",
+      "domain": "debugging",
+      "difficulty": "medium",
+      "prompt": "This function should return the second-largest number in a list but crashes or gives wrong results on lists with duplicates. Fix it.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_second_largest.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "second_largest([1,3,3,5])", "expected": 3},
+          {"input": "second_largest([5,5,5])", "expected": null},
+          {"input": "second_largest([2,1])", "expected": 1}
+        ]
+      },
+      "notes": "null expected means the function should return None for lists with no distinct second value."
+    },
+    {
+      "task_id": "debug_008",
+      "domain": "debugging",
+      "difficulty": "easy",
+      "prompt": "This function should count vowels in a string but is case-sensitive when it shouldn't be. Fix it.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_count_vowels.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "count_vowels('Hello World')", "expected": 3},
+          {"input": "count_vowels('AEIOU')", "expected": 5},
+          {"input": "count_vowels('xyz')", "expected": 0}
+        ]
+      },
+      "notes": ""
+    },
+    {
+      "task_id": "debug_009",
+      "domain": "debugging",
+      "difficulty": "hard",
+      "prompt": "This function computes a running average but accumulates floating point drift and fails a precision test. Fix it to be numerically stable.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_running_avg.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "running_avg([1,2,3,4,5])", "expected": 3.0},
+          {"input": "running_avg([1e10, 1, 1, 1])", "expected": 2500000000.75}
+        ]
+      },
+      "notes": "Tests whether agent identifies a subtle numerical-stability bug vs a logic bug."
+    },
+    {
+      "task_id": "debug_010",
+      "domain": "debugging",
+      "difficulty": "medium",
+      "prompt": "This function should validate email addresses with a regex but has both false positives and false negatives. Fix it.",
+      "tools_available": ["run_code", "read_file"],
+      "mock_data_ref": "bug_email_validate.py",
+      "checker_type": "unit_test",
+      "ground_truth": {
+        "tests": [
+          {"input": "is_valid_email('a@b.com')", "expected": true},
+          {"input": "is_valid_email('not-an-email')", "expected": false},
+          {"input": "is_valid_email('a@b')", "expected": false},
+          {"input": "is_valid_email('a.b+c@sub.domain.com')", "expected": true}
+        ]
+      },
+      "notes": ""
+    },
+
+    {
+      "task_id": "plan_001",
+      "domain": "multi_step_planning",
+      "difficulty": "medium",
+      "prompt": "Plan a 3-stop grocery trip minimizing total distance, starting and ending at Home. Stops required: Bakery, Pharmacy, Butcher. Return the visiting order as a comma-separated list of place names (excluding Home).",
+      "tools_available": ["get_distance_matrix"],
+      "mock_data_ref": "grocery_trip_distances.json",
+      "checker_type": "exact_match",
+      "ground_truth": "Pharmacy,Bakery,Butcher",
+      "notes": "Small traveling-salesman-style task solvable by brute force over 3! orderings."
+    },
+    {
+      "task_id": "plan_002",
+      "domain": "multi_step_planning",
+      "difficulty": "hard",
+      "prompt": "You have a budget of $500 and need to furnish a room with exactly one item from each category: desk, chair, lamp. Choose the combination that maximizes total 'quality_score' while staying within budget. Return the three chosen item IDs, comma-separated.",
+      "tools_available": ["get_catalog"],
+      "mock_data_ref": "furniture_catalog.json",
+      "checker_type": "set_match",
+      "ground_truth": ["D2,C1,L3"],
+      "notes": "A small knapsack/combinatorial-optimization task with one unique optimal answer."
+    },
+    {
+      "task_id": "plan_003",
+      "domain": "multi_step_planning",
+      "difficulty": "medium",
+      "prompt": "Schedule 4 meetings (each 1 hour, fixed durations, given a list of allowed time windows) into a single day with no overlaps, maximizing the number of meetings scheduled. Return the scheduled meeting IDs, comma-separated, in time order.",
+      "tools_available": ["get_meeting_constraints"],
+      "mock_data_ref": "meeting_scheduling_001.json",
+      "checker_type": "exact_match",
+      "ground_truth": "M1,M3,M4",
+      "notes": "M2 conflicts with M1 and must be dropped for the optimal schedule of 3 meetings."
+    },
+    {
+      "task_id": "plan_004",
+      "domain": "multi_step_planning",
+      "difficulty": "hard",
+      "prompt": "You need to move 3 large boxes and 2 small boxes using a vehicle with a max capacity of 4 'units' per trip (large=2 units, small=1 unit). Return the minimum number of trips required as an integer.",
+      "tools_available": [],
+      "mock_data_ref": null,
+      "checker_type": "numeric_tolerance",
+      "ground_truth": {"value": 2, "tolerance": 0},
+      "notes": "Pure reasoning/planning task, no external tools needed -- tests whether agent over-calls tools unnecessarily."
+    },
+    {
+      "task_id": "plan_005",
+      "domain": "multi_step_planning",
+      "difficulty": "medium",
+      "prompt": "Plan a sequence of 3 API calls to get the current weather for the capital city of the country with the highest population in a given dataset. Return the final temperature in Celsius as a number.",
+      "tools_available": ["get_country_data", "get_capital_city", "get_weather"],
+      "mock_data_ref": "countries_population.json",
+      "checker_type": "numeric_tolerance",
+      "ground_truth": {"value": 28.4, "tolerance": 0.1},
+      "notes": "Tests correct tool chaining/dependency ordering across 3 sequential calls."
+    },
+    {
+      "task_id": "plan_006",
+      "domain": "multi_step_planning",
+      "difficulty": "hard",
+      "prompt": "Given a project with 5 tasks and dependencies (some tasks must finish before others start) and per-task durations, compute the minimum total project completion time (critical path length) in days.",
+      "tools_available": ["get_project_tasks"],
+      "mock_data_ref": "project_dependencies_001.json",
+      "checker_type": "numeric_tolerance",
+      "ground_truth": {"value": 14, "tolerance": 0},
+      "notes": "Classic critical-path-method task."
+    },
+    {
+      "task_id": "plan_007",
+      "domain": "multi_step_planning",
+      "difficulty": "easy",
+      "prompt": "You need to send a package that must arrive within 2 days and costs less than $20. Choose the correct shipping method from the options provided. Return the method name.",
+      "tools_available": ["get_shipping_options"],
+      "mock_data_ref": "shipping_options_001.json",
+      "checker_type": "exact_match",
+      "ground_truth": "standard_plus",
+      "notes": ""
+    },
+    {
+      "task_id": "plan_008",
+      "domain": "multi_step_planning",
+      "difficulty": "medium",
+      "prompt": "Allocate a $1000 marketing budget across 3 channels to maximize total expected conversions, given each channel's cost-per-conversion and a $1000 total budget with a minimum $100 per channel requirement. Return the allocation as JSON: {\"channel_a\": X, \"channel_b\": Y, \"channel_c\": Z} where X+Y+Z=1000.",
+      "tools_available": ["get_channel_stats"],
+      "mock_data_ref": "marketing_channels_001.json",
+      "checker_type": "structured_match",
+      "ground_truth": {"channel_a": 100, "channel_b": 100, "channel_c": 800},
+      "notes": "Optimal allocation puts minimum into the two less-efficient channels and the rest into the most efficient one."
+    },
+    {
+      "task_id": "plan_009",
+      "domain": "multi_step_planning",
+      "difficulty": "hard",
+      "prompt": "Plan a 2-day itinerary visiting 5 landmarks such that no more than 3 landmarks are visited per day and total travel distance is minimized. Return the itinerary as JSON: {\"day1\": [...], \"day2\": [...]} with landmark names.",
+      "tools_available": ["get_landmark_distances"],
+      "mock_data_ref": "itinerary_landmarks_001.json",
+      "checker_type": "structured_match",
+      "ground_truth": {"day1": ["Museum", "OldTown", "Cathedral"], "day2": ["Park", "Tower"]},
+      "notes": "Grading should allow the two day-lists to be internally reordered but not swapped between days, since day capacity differs from optimal clustering."
+    },
+    {
+      "task_id": "plan_010",
+      "domain": "multi_step_planning",
+      "difficulty": "medium",
+      "prompt": "A user wants to reach $5000 in savings. They save $350/month and already have $1200. In how many whole months will they reach the goal? Return an integer.",
+      "tools_available": [],
+      "mock_data_ref": null,
+      "checker_type": "numeric_tolerance",
+      "ground_truth": {"value": 11, "tolerance": 0},
+      "notes": "Simple pure-reasoning task included as a control/sanity-check item -- every framework should get this right."
+    }
+  ]
+}
